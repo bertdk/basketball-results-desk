@@ -1,4 +1,4 @@
-import type { Match, RawTeamDetail, Series } from './types'
+import type { Match, RawTeamDetailTeam, Series } from './types'
 
 export type Result = 'W' | 'V'
 
@@ -73,9 +73,8 @@ export function computeStandingsFromMatches(series: Series): Row[] {
   return list
 }
 
-/** Table order and points come straight from the API (spec §7); W-L/form are still ours. */
-export function mapOfficialStandings(detail: RawTeamDetail, matches: Match[]): Row[] {
-  const teams = detail.poules[0]?.teams ?? []
+/** Table order and points come straight from the API (spec §7); W-L/form are still ours. Scoped to one competition's own teams. */
+export function mapOfficialStandings(teams: RawTeamDetailTeam[], matches: Match[]): Row[] {
   if (teams.length === 0) throw new Error('Officiële tabel is leeg')
   return teams.map((t) => {
     const wins = Number(t.wedWinst)

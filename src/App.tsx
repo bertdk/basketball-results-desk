@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
+import { DEFAULT_POULE } from './config'
 import { useData } from './data'
 import { Home } from './pages/Home'
 import { Standings } from './pages/Standings'
@@ -12,10 +13,19 @@ import { Players } from './pages/Players'
 import { Login } from './pages/Login'
 import { Empty, Loading } from './ui'
 
+function StandDefault() {
+  const last = (() => { try { return localStorage.getItem('bb.lastPoule') } catch { return null } })()
+  return <Navigate to={`/stand/${last || DEFAULT_POULE}`} replace />
+}
+
 export function App() {
   const auth = useAuth()
-  const { offline, loading, series } = useData()
+  const { competitions } = useData()
   const nav = useNavigate()
+  const anyOffline = useMemo(
+    () => Object.values(competitions).some((c) => c.series && c.offline && !c.loading),
+    [competitions],
+  )
 
   useEffect(() => {
     if (auth.status === 'error' && location.pathname !== '/login') nav('/login', { replace: true })
@@ -35,18 +45,19 @@ export function App() {
   return (
     <div className="app">
       <main className="scroll">
-        {offline && !loading && series && (
+        {anyOffline && (
           <div className="banner" role="status">Je bent offline.</div>
         )}
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/stand" element={<Standings />} />
+          <Route path="/stand" element={<StandDefault />} />
+          <Route path="/stand/:poule" element={<Standings />} />
           <Route path="/teams" element={<Teams />} />
-          <Route path="/team/:guid" element={<Team />} />
-          <Route path="/team/:guid/wedstrijden" element={<TeamGames />} />
-          <Route path="/team/:guid/inzichten" element={<Insights />} />
-          <Route path="/team/:guid/spelers" element={<Players />} />
-          <Route path="/wedstrijd/:guid" element={<Game />} />
+          <Route path="/team/:poule/:guid" element={<Team />} />
+          <Route path="/team/:poule/:guid/wedstrijden" element={<TeamGames />} />
+          <Route path="/team/:poule/:guid/inzichten" element={<Insights />} />
+          <Route path="/team/:poule/:guid/spelers" element={<Players />} />
+          <Route path="/wedstrijd/:poule/:guid" element={<Game />} />
           <Route path="/login" element={<Login />} />
           <Route path="/index.html" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Empty title="Pagina niet gevonden" to="/" cta="Naar Home" />} />

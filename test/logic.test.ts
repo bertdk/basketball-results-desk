@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import fixture from './fixture-report.json'
 import { buildBoxScore } from '../src/pbp'
+import { DEFAULT_POULE } from '../src/config'
 import { computeStandingsFromMatches, formOf, mapOfficialStandings } from '../src/domain'
+import { isFavorite, parseFavorites, toggleFavorite } from '../src/favorites'
 import { normalizeMatch } from '../src/api'
-import type { Match, RawTeamDetail, Report, Series } from '../src/types'
+import type { Match, RawTeamDetailTeam, Report, Series } from '../src/types'
 
 describe('box score', () => {
   it('player totals equal the official result', () => {
@@ -44,21 +46,14 @@ describe('standings', () => {
 
 describe('official standings', () => {
   const matches: Match[] = [raw('1', 'A', 'B', ' 80- 70', '01-10-2026')]
-  // shape mirrors the real TeamDetailByGuid response
-  const detail: RawTeamDetail = {
-    guid: 'A',
-    naam: 'A',
-    poules: [{
-      naam: 'P',
-      teams: [
-        { naam: 'Stevoort BBC HSE C', guid: 'B', rangNr: '  5', wedAant: '13', wedPunt: '21', ptVoor: '825', ptTegen: '867', wedWinst: '7', wedVerloren: '6', opmerk: '' },
-        { naam: 'Nieuwerkerken HSE A', guid: 'A', rangNr: '  6', wedAant: '13', wedPunt: '21', ptVoor: '872', ptTegen: '829', wedWinst: '7', wedVerloren: '6', opmerk: '' },
-        { naam: 'BC Maasmechelen HSE A', guid: 'C', rangNr: ' 14', wedAant: '26', wedPunt: '0', ptVoor: '0', ptTegen: '520', wedWinst: '0', wedVerloren: '0', opmerk: '' },
-      ],
-    }],
-  }
+  // shape mirrors the real PouleByGuid/TeamDetailByGuid team entries
+  const teams: RawTeamDetailTeam[] = [
+    { naam: 'Stevoort BBC HSE C', guid: 'B', rangNr: '  5', wedAant: '13', wedPunt: '21', ptVoor: '825', ptTegen: '867', wedWinst: '7', wedVerloren: '6', opmerk: '' },
+    { naam: 'Nieuwerkerken HSE A', guid: 'A', rangNr: '  6', wedAant: '13', wedPunt: '21', ptVoor: '872', ptTegen: '829', wedWinst: '7', wedVerloren: '6', opmerk: '' },
+    { naam: 'BC Maasmechelen HSE A', guid: 'C', rangNr: ' 14', wedAant: '26', wedPunt: '0', ptVoor: '0', ptTegen: '520', wedWinst: '0', wedVerloren: '0', opmerk: '' },
+  ]
   it('uses the API order directly, including ties the computed table would break differently', () => {
-    const rows = mapOfficialStandings(detail, matches)
+    const rows = mapOfficialStandings(teams, matches)
     expect(rows.map((r) => r.guid)).toEqual(['B', 'A', 'C'])
     expect(rows[0]).toMatchObject({ rank: 5, wins: 7, losses: 6, pf: 825, pa: 867, diff: -42, forfeitTeam: false })
     expect(rows[2]).toMatchObject({ rank: 14, forfeitTeam: true, forfeits: 26, played: 0 })
@@ -101,5 +96,52 @@ describe('spreadTimes', () => {
     const t = spreadTimes([ev(1, 1, '2 (2-0)', '5', 10, 'T', 2), ev(2, 1, '2 (2-2)', '6', 10, 'U', 2)])
     expect(t[0]).toBeGreaterThan(10)
     expect(t[1]).toBe(11)
+  })
+})
+
+describe('favorites across competitions', () => {
+  it('migrates the legacy single-competition favorites (plain team guids)', () => {
+    const migrated = parseFavorites(JSON.stringify(['A', 'B']))
+    expect(migrated).toEqual([
+      { pouleGuid: DEFAULT_POULE, guid: 'A' },
+      { pouleGuid: DEFAULT_POULE, guid: 'B' },
+    ])
+  })
+
+  it('keeps favorites from different competitions separate', () => {
+    let favs = toggleFavorite([], 'P1', 'team-1')
+    favs = toggleFavorite(favs, 'P2', 'team-1')
+    expect(isFavorite(favs, 'P1', 'team-1')).toBe(true)
+    expect(isFavorite(favs, 'P2', 'team-1')).toBe(true)
+    // same team guid in a third, unrelated competition is not a favorite
+    expect(isFavorite(favs, 'P3', 'team-1')).toBe(false)
+    favs = toggleFavorite(favs, 'P1', 'team-1')
+    expect(isFavorite(favs, 'P1', 'team-1')).toBe(false)
+    expect(isFavorite(favs, 'P2', 'team-1')).toBe(true)
+  })
+
+  it('passes already-migrated favorites through unchanged', () => {
+    const stored = JSON.stringify([{ pouleGuid: 'P1', guid: 'x' }])
+    expect(parseFavorites(stored)).toEqual([{ pouleGuid: 'P1', guid: 'x' }])
+  })
+})
+
+describe('per-competition standings isolation', () => {
+  it('computes rank and strengths within one competition only', () => {
+    const seriesA: Series = {
+      pouleGuid: 'P1', pouleName: 'A', fetchedAt: 0,
+      teams: ['X', 'Y'].map((g) => ({ guid: g, name: g, short: g })),
+      matches: [raw('m1', 'X', 'Y', ' 90- 10', '01-10-2026')],
+    }
+    const seriesB: Series = {
+      pouleGuid: 'P2', pouleName: 'B', fetchedAt: 0,
+      teams: ['X', 'Z'].map((g) => ({ guid: g, name: g, short: g })),
+      matches: [raw('m2', 'X', 'Z', ' 10- 90', '01-10-2026')],
+    }
+    // the same team guid "X" dominates in P1 but loses heavily in P2; each table only reflects its own matches
+    const rowsA = computeStandingsFromMatches(seriesA)
+    const rowsB = computeStandingsFromMatches(seriesB)
+    expect(rowsA.find((r) => r.guid === 'X')).toMatchObject({ wins: 1, losses: 0, pf: 90, pa: 10 })
+    expect(rowsB.find((r) => r.guid === 'X')).toMatchObject({ wins: 0, losses: 1, pf: 10, pa: 90 })
   })
 })

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { fetchReport } from '../api'
 import { useAuth } from '../auth'
-import { SEED_MATCH } from '../config'
+import { PROBE_MATCH } from '../config'
 import { BrandMark, Card, ErrorState, Header, Loading } from '../ui'
 
 export function Login() {
@@ -55,7 +55,7 @@ function ManualAuthCard() {
     setValue('')
     setTestState('testing')
     try {
-      await fetchReport(SEED_MATCH)
+      await fetchReport(PROBE_MATCH)
       setTestState('ok')
     } catch (e) {
       setTestState('error')

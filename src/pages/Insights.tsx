@@ -1,13 +1,15 @@
 import { useParams } from 'react-router-dom'
 import { useData } from '../data'
 import { averages, computeInsights, fmt1, formOf } from '../domain'
-import { WithSeries, ordinal, useTeamName } from '../shared'
+import { WithCompetition, ordinal, useTeamName } from '../shared'
 import { Card, Empty, Form, Header } from '../ui'
 
 export function Insights() {
+  const pouleGuid = decodeURIComponent(useParams().poule ?? '')
   const guid = decodeURIComponent(useParams().guid ?? '')
-  const { series, rows } = useData()
-  const name = useTeamName()
+  const { getCompetition } = useData()
+  const { series, rows } = getCompetition(pouleGuid)
+  const name = useTeamName(pouleGuid)
   const row = rows.find((r) => r.guid === guid)
   const a = series ? averages(series.matches, guid) : null
   const ins = series && row ? computeInsights(series, guid, rows) : null
@@ -15,7 +17,7 @@ export function Insights() {
   return (
     <>
       <Header back title={`★ ${name(guid)}`} sub={row ? `${ordinal(row.rank)} plaats, ${row.wins} gewonnen, ${row.losses} verloren` : '\u00a0'} />
-      <WithSeries>{() => (<>
+      <WithCompetition pouleGuid={pouleGuid}>{() => (<>
         {!a || a.games === 0 ? (
           <Empty title="Nog geen inzichten" text="Dit team heeft nog geen gespeelde wedstrijden." />
         ) : (
@@ -38,7 +40,7 @@ export function Insights() {
             <Card title="Laatste 5, oud naar nieuw"><Form results={formOf(series!.matches, guid, 5)} /></Card>
           </div>
         )}
-      </>)}</WithSeries>
+      </>)}</WithCompetition>
     </>
   )
 }

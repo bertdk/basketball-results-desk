@@ -59,10 +59,11 @@ export interface RawTeamDetailTeam {
   wedVerloren: string
   opmerk: string
 }
-export interface RawTeamDetail {
+/** Flat response shape of GET PouleByGuid: a competition's official table and team list in one call. */
+export interface RawPoule {
   guid: string
   naam: string
-  poules: { naam: string; teams: RawTeamDetailTeam[] }[]
+  teams: RawTeamDetailTeam[]
 }
 
 export interface Team {
@@ -77,6 +78,12 @@ export interface Series {
   teams: Team[]
   matches: Match[]
   fetchedAt: number
+}
+
+/** A favorited team, qualified by which competition it plays in. */
+export interface Favorite {
+  pouleGuid: string
+  guid: string
 }
 
 export interface RawParticipant {

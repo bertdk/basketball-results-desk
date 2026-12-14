@@ -11,20 +11,22 @@ interface Schema extends DBSchema {
 
 const reportId = (guid: string, scope: Scope) => `${guid}::${scope}`
 
-const db = openDB<Schema>('basketball-stats', 2, {
+const db = openDB<Schema>('basketball-stats', 3, {
   upgrade(d, oldVersion) {
     // v2 re-keys reports by guid+scope so header and no-header data never mix; the cache is best-effort, so just reset it.
     if (oldVersion < 2 && d.objectStoreNames.contains('reports')) d.deleteObjectStore('reports')
     if (!d.objectStoreNames.contains('reports')) d.createObjectStore('reports', { keyPath: 'id' })
+    // v3: series is now keyed per competition (pouleGuid) instead of a single 'current' entry.
+    if (oldVersion < 3 && d.objectStoreNames.contains('series')) d.deleteObjectStore('series')
     if (!d.objectStoreNames.contains('series')) d.createObjectStore('series')
   },
 })
 
-export async function getSeries(): Promise<Series | undefined> {
-  try { return await (await db).get('series', 'current') } catch { return undefined }
+export async function getSeries(pouleGuid: string): Promise<Series | undefined> {
+  try { return await (await db).get('series', pouleGuid) } catch { return undefined }
 }
 export async function putSeries(s: Series) {
-  try { await (await db).put('series', s, 'current') } catch { /* cache is best-effort */ }
+  try { await (await db).put('series', s, s.pouleGuid) } catch { /* cache is best-effort */ }
 }
 export async function getReport(guid: string, scope: Scope) {
   try { return await (await db).get('reports', reportId(guid, scope)) } catch { return undefined }

@@ -17,6 +17,8 @@ h1,h2{margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700}
 .back{flex:none;width:44px;height:44px;border-radius:22px;background:#2E3A59;border:0;display:flex;align-items:center;justify-content:center}
 .card{margin:12px 12px 0;background:#fff;border-radius:10px;padding:12px 14px}
 .card h2{font-size:20px;margin-bottom:6px}
+.group-title{margin:16px 16px 4px;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.group-title:first-child{margin-top:4px}
 .line{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 .line b{color:var(--navy);flex:none;white-space:nowrap}
 .line .nb{flex:none;white-space:nowrap;color:var(--navy)}
@@ -78,6 +80,7 @@ table{border-collapse:collapse}
   nav.tabs a{height:52px;border-top:0;border-bottom:3px solid #fff}
   nav.tabs a.on{border-bottom-color:var(--rust)}
   .home-grid{display:grid;grid-template-columns:1fr 1fr;align-items:start}
+  .home-grid .group-title{grid-column:1 / -1}
   .wide-only{display:revert}.narrow-only{display:none}
   .stand-wide{margin:0;width:100%;text-align:center;background:#fff}
   .stand-wide th{position:sticky;top:0;background:var(--navy);color:#fff;height:36px}

@@ -4,7 +4,7 @@ import { useAuth } from '../auth'
 import { useData } from '../data'
 import { buildBoxScore } from '../pbp'
 import { loadReport } from '../reports'
-import { WithSeries, isSenior, useTeamName } from '../shared'
+import { WithCompetition, isSenior, useTeamName } from '../shared'
 import { SortState, sortRows, toggleSort } from '../sort'
 import { Card, Empty, Header, Loading } from '../ui'
 
@@ -18,10 +18,12 @@ const TEXT_KEYS: (keyof Agg)[] = ['number', 'name']
 
 export function Players() {
   const [sort, setSort] = useState<SortState<keyof Agg>>({ key: 'points', dir: 'desc' })
+  const pouleGuid = decodeURIComponent(useParams().poule ?? '')
   const guid = decodeURIComponent(useParams().guid ?? '')
   const auth = useAuth()
-  const { series } = useData()
-  const name = useTeamName()
+  const { getCompetition } = useData()
+  const { series } = getCompetition(pouleGuid)
+  const name = useTeamName(pouleGuid)
   const team = series?.teams.find((t) => t.guid === guid)
   const [state, setState] = useState<{ loading: boolean; players: Agg[]; reports: number }>({ loading: true, players: [], reports: 0 })
   const allowed = auth.isLoggedIn && !!team && isSenior(team.name)
@@ -56,11 +58,11 @@ export function Players() {
   return (
     <>
       <Header back title={`Spelers ${name(guid)}`} sub="Alleen voor ingelogde gebruikers" />
-      <WithSeries>{() => (<>
+      <WithCompetition pouleGuid={pouleGuid}>{() => (<>
         {!auth.isLoggedIn ? (
           <Card title="Inloggen vereist">
             <p>Spelersnamen en -statistieken zijn alleen zichtbaar na inloggen.</p>
-            <Link className="btn" to="/login" state={{ from: `/team/${encodeURIComponent(guid)}/spelers` }}>Inloggen</Link>
+            <Link className="btn" to="/login" state={{ from: `/team/${encodeURIComponent(pouleGuid)}/${encodeURIComponent(guid)}/spelers` }}>Inloggen</Link>
           </Card>
         ) : !allowed ? (
           <Empty title="Niet beschikbaar" text="Spelers worden alleen getoond voor seniorenteams." />
@@ -91,7 +93,7 @@ export function Players() {
             <div className="muted" style={{ paddingTop: 6 }}>Gebaseerd op {state.reports} wedstrijdverslagen.</div>
           </Card>
         )}
-      </>)}</WithSeries>
+      </>)}</WithCompetition>
     </>
   )
 }

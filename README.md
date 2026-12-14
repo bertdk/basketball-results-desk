@@ -2,20 +2,20 @@
 
 **Your competition. One clear overview.**
 
-A fast, installable web app for following one Belgian basketball series (Basketbal Vlaanderen): standings, results, and match detail, built mobile-first and fully responsive for desktop too.
+A fast, installable web app for following Belgian basketball competitions (Basketbal Vlaanderen): standings, results, and match detail, built mobile-first and fully responsive for desktop too. Three competitions are configured today; favorites can be mixed across all of them.
 
 ## Features
 
-- **Home** — your favorite teams (saved on this device) with their latest result, form, and next game, plus the current matchday's scores.
-- **Standings** — the official league table (rank, record, points for/against, last 5), full width from 700px.
-- **Team page** — last 5 results, full schedule (played & upcoming), a link to players, and an insights page (scoring averages, home/away split, strengths/weaknesses).
+- **Home** — your favorite teams, grouped by competition, with their latest result, form, and next game, plus that competition's current matchday scores.
+- **Standings** — the official league table (rank, record, points for/against, last 5) per competition, with a switcher between them; full width from 700px.
+- **Team page** — last 5 results, full schedule (played & upcoming), a link to players, and an insights page (scoring averages, home/away split, strengths/weaknesses — ranked within that team's own competition).
 - **Game page** — per-quarter score, score progression chart, play-by-play of recent moments, a stat comparison, and a boxscore (points, fouls, +/- and a minutes timeline per player).
-- **Search** — find any team in the series.
+- **Search** — find any team across all configured competitions at once; filter by one competition when not searching.
 - Empty, loading, and error states throughout.
 
 ## Data & login
 
-All data comes live from the federation's public API, fetched directly in the browser — there is no backend server or database. Team and match data is public; player names and the players list only appear once you're logged in (via Basketbal Vlaanderen) or have set a manual `AuthHeader` for testing (senior teams only).
+All data comes live from the federation's public API, fetched directly in the browser — there is no backend server or database. Competitions are listed in `src/config.ts`; data per competition is only loaded once you actually visit it. Team and match data is public; player names and the players list only appear once you're logged in (via Basketbal Vlaanderen) or have set a manual `AuthHeader` for testing (senior teams only).
 
 ## Offline & install
 

@@ -1,7 +1,7 @@
 import { API_BASE } from './config'
 import { readStoredAuthHeader } from './authHeader'
 import { buildAddress } from './venue'
-import type { Match, RawDeel, RawEvents, RawMatch, RawTeamDetail, Report, Series, Team } from './types'
+import type { Match, RawDeel, RawEvents, RawMatch, RawPoule, Report, Series, Team } from './types'
 
 async function getJson<T>(path: string): Promise<T> {
   const manual = readStoredAuthHeader()
@@ -57,10 +57,10 @@ export async function fetchTeamMatches(teamGuid: string): Promise<RawMatch[]> {
   return (await getJson<RawMatch[] | null>(`TeamMatchesByGuid?teamguid=${encodeURIComponent(teamGuid)}`)) ?? []
 }
 
-/** Official table (rank, record, points for/against) for the series containing teamGuid. */
-export async function fetchTeamDetail(teamGuid: string): Promise<RawTeamDetail> {
-  const body = await getJson<RawTeamDetail[]>(`TeamDetailByGuid?teamguid=${encodeURIComponent(teamGuid)}`)
-  if (!body[0]?.poules[0]) throw new Error('Geen officiële tabel gevonden')
+/** Official table and team list for one competition, in a single call. */
+export async function fetchPoule(pouleGuid: string): Promise<RawPoule> {
+  const body = await getJson<RawPoule[]>(`PouleByGuid?pouleguid=${encodeURIComponent(pouleGuid)}`)
+  if (!body[0]?.teams?.length) throw new Error('Competitie niet gevonden')
   return body[0]
 }
 
@@ -70,41 +70,34 @@ export function shortName(full: string): string {
   return s || full
 }
 
-/** Start from the seed match, then walk team schedules breadth-first within the same series. */
-export async function loadSeries(seedGuid: string): Promise<Series> {
-  const seed = await fetchMatch(seedGuid)
-  const pouleGuid = seed.pouleGUID
-  const queue = [seed.teamThuisGUID ?? '', seed.teamUitGUID ?? ''].filter(Boolean)
-  const seen = new Set(queue)
-  const names = new Map<string, string>()
+/** Loads one competition: its official table gives the team list directly, then each team's schedule is fetched in parallel. */
+export async function loadSeries(pouleGuid: string): Promise<{ series: Series; poule: RawPoule }> {
+  const poule = await fetchPoule(pouleGuid)
+  const names = new Map(poule.teams.map((t) => [t.guid, t.naam]))
   const matches = new Map<string, Match>()
-  while (queue.length) {
-    const batch = queue.splice(0, 4)
+  const teamGuids = poule.teams.map((t) => t.guid)
+  for (let i = 0; i < teamGuids.length; i += 4) {
+    const batch = teamGuids.slice(i, i + 4)
     const lists = await Promise.all(batch.map(fetchTeamMatches))
     for (const list of lists) {
       for (const raw of list) {
         if (raw.pouleGUID !== pouleGuid) continue
         const m = normalizeMatch(raw)
         matches.set(m.guid, m)
-        names.set(m.homeGuid, m.homeName)
-        names.set(m.awayGuid, m.awayName)
-        for (const g of [m.homeGuid, m.awayGuid]) {
-          if (g && !seen.has(g)) {
-            seen.add(g)
-            queue.push(g)
-          }
-        }
+        if (!names.has(m.homeGuid)) names.set(m.homeGuid, m.homeName)
+        if (!names.has(m.awayGuid)) names.set(m.awayGuid, m.awayName)
       }
     }
   }
   const teams: Team[] = [...names].map(([guid, name]) => ({ guid, name, short: shortName(name) }))
-  return {
+  const series: Series = {
     pouleGuid,
-    pouleName: seed.pouleNaam,
+    pouleName: poule.naam.trim(),
     teams,
     matches: [...matches.values()].sort((a, b) => a.when.localeCompare(b.when)),
     fetchedAt: Date.now(),
   }
+  return { series, poule }
 }
 
 /** Fetches a match report; null when none is published. Personal data is discarded. */

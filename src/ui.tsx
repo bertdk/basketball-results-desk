@@ -57,7 +57,7 @@ export const Form = ({ results }: { results: Result[] }) =>
     </div>
   ) : <div className="muted">Nog geen gespeelde wedstrijden.</div>
 
-export function FormLinks({ matches, guid, name }: { matches: Match[]; guid: string; name: (g: string) => string }) {
+export function FormLinks({ pouleGuid, matches, guid, name }: { pouleGuid: string; matches: Match[]; guid: string; name: (g: string) => string }) {
   const last = matches.filter((m) => isRegular(m) && (m.homeGuid === guid || m.awayGuid === guid)).slice(-5)
   if (!last.length) return <div className="muted">Nog geen gespeelde wedstrijden.</div>
   return (
@@ -66,7 +66,7 @@ export function FormLinks({ matches, guid, name }: { matches: Match[]; guid: str
         const r = formOf([m], guid, 1)[0]
         const home = m.homeGuid === guid
         const label = `${r === 'W' ? 'Winst' : 'Verlies'} ${home ? 'thuis tegen' : 'uit bij'} ${name(home ? m.awayGuid : m.homeGuid)}, ${m.homeScore}–${m.awayScore}`
-        return <Link key={m.guid} to={`/wedstrijd/${encodeURIComponent(m.guid)}`} className={`dot ${r}`} aria-label={label} title={label}>{r}</Link>
+        return <Link key={m.guid} to={`/wedstrijd/${encodeURIComponent(pouleGuid)}/${encodeURIComponent(m.guid)}`} className={`dot ${r}`} aria-label={label} title={label}>{r}</Link>
       })}
     </div>
   )

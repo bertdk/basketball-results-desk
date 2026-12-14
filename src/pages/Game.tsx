@@ -7,7 +7,7 @@ import { formOf } from '../domain'
 import { longDate, time } from '../format'
 import { Moments } from '../MomentList'
 import { buildBoxScore, type BoxScore, type PlayerLine } from '../pbp'
-import { WithSeries, isSenior, ordinal, useTeamName } from '../shared'
+import { WithCompetition, isSenior, ordinal, useTeamName } from '../shared'
 import { BackButton, Card, Empty, ErrorState, Form, Header, Loading, Score, VenueLink } from '../ui'
 import { useReport } from '../useReport'
 import { ScoreChart } from '../ScoreChart'
@@ -18,19 +18,22 @@ import { MinutesTimeline } from './MinutesTimeline'
 import { benchPoints, biggestLead, ftAttempts, leadChanges, timeLeading } from '../gameStats'
 
 export function Game() {
+  const pouleGuid = decodeURIComponent(useParams().poule ?? '')
   const guid = decodeURIComponent(useParams().guid ?? '')
-  const { series } = useData()
+  const { getCompetition } = useData()
+  const { series } = getCompetition(pouleGuid)
   const m = series?.matches.find((x) => x.guid === guid)
   return (
-    <WithSeries>{() => (<>
-      {m ? <GameInner m={m} /> : (<><Header back title="Wedstrijd" /><Empty title="Wedstrijd niet gevonden" to="/" cta="Naar Home" /></>)}
-    </>)}</WithSeries>
+    <WithCompetition pouleGuid={pouleGuid}>{() => (<>
+      {m ? <GameInner pouleGuid={pouleGuid} m={m} /> : (<><Header back title="Wedstrijd" /><Empty title="Wedstrijd niet gevonden" to="/" cta="Naar Home" /></>)}
+    </>)}</WithCompetition>
   )
 }
 
-function GameInner({ m }: { m: Match }) {
-  const name = useTeamName()
-  const { rows, series } = useData()
+function GameInner({ pouleGuid, m }: { pouleGuid: string; m: Match }) {
+  const name = useTeamName(pouleGuid)
+  const { getCompetition } = useData()
+  const { rows, series } = getCompetition(pouleGuid)
   const [tab, setTab] = useState<'overzicht' | 'boxscore'>('overzicht')
   const showReport = m.played && !m.noScore && m.forfeit === null
   const rep = useReport(showReport ? m.guid : null)
@@ -62,9 +65,9 @@ function GameInner({ m }: { m: Match }) {
       <header className="top" style={{ padding: '14px 16px' }}>
         <BackButton />
         <h1 style={{ margin: '6px 0 0', display: 'flex', alignItems: 'center', fontSize: 22 }}>
-          <Link to={`/team/${encodeURIComponent(m.homeGuid)}`} style={{ flex: 1, textAlign: 'center', fontSize: 22 }}>{name(m.homeGuid)}</Link>
+          <Link to={`/team/${encodeURIComponent(pouleGuid)}/${encodeURIComponent(m.homeGuid)}`} style={{ flex: 1, textAlign: 'center', fontSize: 22 }}>{name(m.homeGuid)}</Link>
           <span style={{ fontSize: 44, padding: '0 8px' }}>{m.played && m.homeScore !== null ? <Score m={m} /> : 'vs'}</span>
-          <Link to={`/team/${encodeURIComponent(m.awayGuid)}`} style={{ flex: 1, textAlign: 'center', fontSize: 22 }}>{name(m.awayGuid)}</Link>
+          <Link to={`/team/${encodeURIComponent(pouleGuid)}/${encodeURIComponent(m.awayGuid)}`} style={{ flex: 1, textAlign: 'center', fontSize: 22 }}>{name(m.awayGuid)}</Link>
         </h1>
         <div className="sub" style={{ textAlign: 'center' }}>{sub}</div>
       </header>
@@ -82,7 +85,7 @@ function GameInner({ m }: { m: Match }) {
                 <button role="tab" aria-selected={tab === 'overzicht'} className={tab === 'overzicht' ? 'on' : ''} onClick={() => setTab('overzicht')}>Overzicht</button>
                 <button role="tab" aria-selected={tab === 'boxscore'} className={tab === 'boxscore' ? 'on' : ''} onClick={() => setTab('boxscore')}>Boxscore</button>
               </div>
-              {tab === 'overzicht' ? <Overview m={m} box={box} report={rep.data?.report ?? undefined} events={rep.data?.report?.events.GebNis ?? []} extra={pre} /> : <BoxTab m={m} box={box} report={rep.data?.report ?? undefined} />}
+              {tab === 'overzicht' ? <Overview pouleGuid={pouleGuid} m={m} box={box} report={rep.data?.report ?? undefined} events={rep.data?.report?.events.GebNis ?? []} extra={pre} /> : <BoxTab pouleGuid={pouleGuid} m={m} box={box} report={rep.data?.report ?? undefined} />}
             </>
           )}
           {!rep.loading && !rep.error && !box && (
@@ -98,10 +101,10 @@ function GameInner({ m }: { m: Match }) {
   )
 }
 
-function Overview({ m, box, report, events, extra }: { m: Match; box: BoxScore; report?: Report; events: RawEvent[]; extra: ReactNode }) {
+function Overview({ pouleGuid, m, box, report, events, extra }: { pouleGuid: string; m: Match; box: BoxScore; report?: Report; events: RawEvent[]; extra: ReactNode }) {
   const auth = useAuth()
   const showNames = auth.isLoggedIn && isSenior(m.homeName) && isSenior(m.awayName)
-  const name = useTeamName()
+  const name = useTeamName(pouleGuid)
   const h = name(m.homeGuid)
   const a = name(m.awayGuid)
   const [showAll, setShowAll] = useState(false)
@@ -160,8 +163,8 @@ function Overview({ m, box, report, events, extra }: { m: Match; box: BoxScore; 
   )
 }
 
-function BoxTab({ m, box, report }: { m: Match; box: BoxScore; report?: Report }) {
-  const name = useTeamName()
+function BoxTab({ pouleGuid, m, box, report }: { pouleGuid: string; m: Match; box: BoxScore; report?: Report }) {
+  const name = useTeamName(pouleGuid)
   const auth = useAuth()
   const showNames = auth.isLoggedIn && isSenior(m.homeName) && isSenior(m.awayName)
   const pm = useMemo(() => (report ? computePlayerMinutes(report) : null), [report])
@@ -201,7 +204,7 @@ function BoxTab({ m, box, report }: { m: Match; box: BoxScore; report?: Report }
     <>
       {!showNames && (
         <div className="banner" style={{ color: '#55607A' }}>
-          Spelersnamen zie je na <Link to="/login" state={{ from: `/wedstrijd/${encodeURIComponent(m.guid)}` }} style={{ color: '#B03A08' }}>inloggen</Link>.
+          Spelersnamen zie je na <Link to="/login" state={{ from: `/wedstrijd/${encodeURIComponent(pouleGuid)}/${encodeURIComponent(m.guid)}` }} style={{ color: '#B03A08' }}>inloggen</Link>.
         </div>
       )}
       <div className="home-grid">

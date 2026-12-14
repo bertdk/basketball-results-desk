@@ -1,94 +1,93 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fetchTeamDetail, loadSeries } from './api'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { loadSeries } from './api'
 import { getSeries, putSeries } from './cache'
-import { SEED_MATCH } from './config'
+import { isFavorite as checkFavorite, readFavorites, toggleFavorite as toggleFav, writeFavorites } from './favorites'
 import { computeStandingsFromMatches, mapOfficialStandings, type Row } from './domain'
-import type { Series } from './types'
+import type { Favorite, Series } from './types'
 
-interface DataState {
+export interface CompetitionData {
   series: Series | null
   rows: Row[]
   loading: boolean
   error: string | null
   offline: boolean
-  /** true when the official table (TeamDetailByGuid) could not be reached and the table was computed from matches instead */
+  /** true when the official table (PouleByGuid) could not be mapped and the table was computed from matches instead */
   standingsFallback: boolean
-  reload: () => void
-  favorites: string[]
-  toggleFavorite: (guid: string) => void
+}
+
+const EMPTY_COMPETITION: CompetitionData = {
+  series: null, rows: [], loading: true, error: null, offline: false, standingsFallback: false,
+}
+
+interface DataState {
+  competitions: Record<string, CompetitionData>
+  getCompetition: (pouleGuid: string) => CompetitionData
+  /** Starts loading a competition if it hasn't been requested yet; cheap to call from every page that needs it. */
+  ensureLoaded: (pouleGuid: string) => void
+  reload: (pouleGuid: string) => void
+  favorites: Favorite[]
+  isFavorite: (pouleGuid: string, guid: string) => boolean
+  toggleFavorite: (pouleGuid: string, guid: string) => void
 }
 const Ctx = createContext<DataState>(null as unknown as DataState)
 export const useData = () => useContext(Ctx)
 
-const FAV_KEY = 'bb.favorites'
-const readFavs = (): string[] => {
-  try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]') } catch { return [] }
-}
-
 export function DataProvider({ children }: { children: ReactNode }) {
-  const [series, setSeries] = useState<Series | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [offline, setOffline] = useState(false)
-  const [tick, setTick] = useState(0)
-  const [favorites, setFavorites] = useState<string[]>(readFavs)
-  const [rows, setRows] = useState<Row[]>([])
-  const [standingsFallback, setStandingsFallback] = useState(false)
+  const [competitions, setCompetitions] = useState<Record<string, CompetitionData>>({})
+  const requested = useRef(new Set<string>())
+  const [favorites, setFavorites] = useState<Favorite[]>(readFavorites)
 
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      setError(null)
-      const cached = await getSeries()
-      if (cached && !cancelled) { setSeries(cached); setOffline(true) }
-      try {
-        const fresh = await loadSeries(SEED_MATCH)
-        if (cancelled) return
-        setSeries(fresh)
-        setOffline(false)
-        void putSeries(fresh)
-      } catch (e) {
-        if (cancelled) return
-        if (!cached) setError(e instanceof Error ? e.message : 'Laden mislukt')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    })()
-    return () => { cancelled = true }
-  }, [tick])
+  const patch = useCallback((pouleGuid: string, patch: Partial<CompetitionData>) => {
+    setCompetitions((prev) => ({ ...prev, [pouleGuid]: { ...(prev[pouleGuid] ?? EMPTY_COMPETITION), ...patch } }))
+  }, [])
 
-  // Table order and points come from the API (spec §7); fall back to computing from matches if that call fails.
-  useEffect(() => {
-    if (!series || series.teams.length === 0) return
-    let cancelled = false
-    ;(async () => {
+  const load = useCallback(async (pouleGuid: string) => {
+    patch(pouleGuid, { loading: true, error: null })
+    const cached = await getSeries(pouleGuid)
+    if (cached) patch(pouleGuid, { series: cached, offline: true, rows: computeStandingsFromMatches(cached) })
+    try {
+      const { series, poule } = await loadSeries(pouleGuid)
+      let rows: Row[]
+      let standingsFallback = false
       try {
-        const detail = await fetchTeamDetail(series.teams[0].guid)
-        if (cancelled) return
-        setRows(mapOfficialStandings(detail, series.matches))
-        setStandingsFallback(false)
+        rows = mapOfficialStandings(poule.teams, series.matches)
       } catch {
-        if (cancelled) return
-        setRows(computeStandingsFromMatches(series))
-        setStandingsFallback(true)
+        rows = computeStandingsFromMatches(series)
+        standingsFallback = true
       }
-    })()
-    return () => { cancelled = true }
-  }, [series])
+      patch(pouleGuid, { series, rows, offline: false, loading: false, standingsFallback })
+      void putSeries(series)
+    } catch (e) {
+      if (!cached) patch(pouleGuid, { error: e instanceof Error ? e.message : 'Laden mislukt' })
+      patch(pouleGuid, { loading: false })
+    }
+  }, [patch])
 
-  const toggleFavorite = useCallback((guid: string) => {
+  const ensureLoaded = useCallback((pouleGuid: string) => {
+    if (requested.current.has(pouleGuid)) return
+    requested.current.add(pouleGuid)
+    void load(pouleGuid)
+  }, [load])
+
+  const reload = useCallback((pouleGuid: string) => {
+    void load(pouleGuid)
+  }, [load])
+
+  const getCompetition = useCallback((pouleGuid: string) => competitions[pouleGuid] ?? EMPTY_COMPETITION, [competitions])
+
+  const toggleFavorite = useCallback((pouleGuid: string, guid: string) => {
     setFavorites((f) => {
-      const next = f.includes(guid) ? f.filter((g) => g !== guid) : [...f, guid]
-      localStorage.setItem(FAV_KEY, JSON.stringify(next))
+      const next = toggleFav(f, pouleGuid, guid)
+      writeFavorites(next)
       return next
     })
   }, [])
-  const reload = useCallback(() => setTick((t) => t + 1), [])
+  const isFavorite = useCallback((pouleGuid: string, guid: string) => checkFavorite(favorites, pouleGuid, guid), [favorites])
 
   const value = useMemo(
-    () => ({ series, rows, loading, error, offline, standingsFallback, reload, favorites, toggleFavorite }),
-    [series, rows, loading, error, offline, standingsFallback, reload, favorites, toggleFavorite],
+    () => ({ competitions, getCompetition, ensureLoaded, reload, favorites, isFavorite, toggleFavorite }),
+    [competitions, getCompetition, ensureLoaded, reload, favorites, isFavorite, toggleFavorite],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
+
