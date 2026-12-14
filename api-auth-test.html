@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API auth test — vblcb.wisseq.eu</title>
+<style>
+  body{font:14px/1.4 -apple-system,Segoe UI,Arial,sans-serif;margin:0;background:#EEF1F5;color:#14213D}
+  header{background:#14213D;color:#fff;padding:14px 18px}
+  header h1{margin:0;font-size:20px}
+  header p{margin:4px 0 0;color:#C9D1E3;font-size:13px}
+  main{padding:16px;max-width:1200px;margin:auto}
+  fieldset{border:1px solid #C5CBD8;border-radius:8px;margin:0 0 14px;padding:10px 14px;background:#fff}
+  legend{font-weight:600;padding:0 6px}
+  label{display:block;font-size:12px;color:#55607A;margin-top:8px}
+  input,select{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #C5CBD8;border-radius:6px;font:inherit;margin-top:2px}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
+  .presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button{border:0;border-radius:6px;background:#B03A08;color:#fff;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:#fff;color:#B03A08;border:1px solid #B03A08}
+  button:disabled{opacity:.5;cursor:default}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
+  th,td{border-bottom:1px solid #E3E7EE;padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:#14213D;color:#fff;position:sticky;top:0}
+  tr.ok{background:#EAF6EC}
+  tr.null-result{background:#FCEBE2}
+  tr.err{background:#FDECEC}
+  .tag{display:inline-block;padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600}
+  .tag.ok{background:#1C7C3F;color:#fff}
+  .tag.null-tag{background:#B03A08;color:#fff}
+  .tag.err{background:#8A1F1F;color:#fff}
+  details summary{cursor:pointer;color:#55607A}
+  pre{white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;background:#F4F6F9;padding:6px;border-radius:6px;margin:4px 0 0}
+  .muted{color:#55607A;font-size:12px}
+  #log{max-height:50vh;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>API auth test — vblcb.wisseq.eu</h1>
+  <p>Runs variants of DwfVgngByWedGuid / DwfDeelByWedGuid / TeamDetailByGuid against the live API from this page's own origin, to find which header/body combination returns real data instead of <code>null</code>. Nothing pasted here is logged or stored beyond this page (no localStorage, no console of tokens).</p>
+</header>
+<main>
+  <fieldset>
+    <legend>Inputs</legend>
+    <div class="row">
+      <div>
+        <label>Base URL
+          <input id="base" value="https://vblcb.wisseq.eu/VBLCB_WebService/data">
+        </label>
+        <label>WedGUID (match)
+          <input id="wedguid" value="BVBL26279120LIHSE11AFI">
+        </label>
+        <label>Team GUID (for TeamDetailByGuid)
+          <input id="teamguid" value="BVBL1146HSE  1">
+        </label>
+      </div>
+      <div>
+        <label>authorization header (leave empty to omit)
+          <input id="authz" value="na">
+        </label>
+        <label>AuthHeader (body field)
+          <input id="authheader" value="na">
+        </label>
+        <label>ssoBearer header value (leave empty to omit)
+          <input id="ssobearer" value="ssoWQAndre">
+        </label>
+      </div>
+      <div>
+        <label>WQVer
+          <select id="wqver">
+            <option>sso:ddc1.1</option>
+            <option>ddc1.1</option>
+            <option>sso:wqstat2.0</option>
+            <option>wqstat2.0</option>
+            <option>wqd2.0</option>
+          </select>
+        </label>
+        <label>Pasted token (Basic/Bearer value, used by the matching presets)
+          <input id="token" placeholder="e.g. a base64 Basic value or a B2C access token">
+        </label>
+        <label class="muted">The token field is read only when a preset needs it, and is never written to storage or logs.</label>
+      </div>
+    </div>
+    <div class="presets">
+      <button data-preset="na-plain">na, no ssoBearer</button>
+      <button data-preset="na-sso">na + ssoBearer (site default)</button>
+      <button data-preset="no-authz">no authorization header</button>
+      <button data-preset="basic-token">authorization: Basic &lt;token&gt;</button>
+      <button data-preset="bearer-token">authorization: Bearer &lt;token&gt;</button>
+      <button data-preset="wqver-sweep">WQVer sweep (na + ssoBearer)</button>
+      <button data-preset="teamdetail">TeamDetailByGuid: GET vs PUT vs CbGetListDyna</button>
+      <button class="ghost" data-preset="all">Run everything</button>
+      <button class="ghost" id="clear">Clear results</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Results</legend>
+    <table id="log">
+      <thead><tr><th>Preset</th><th>Endpoint</th><th>Method</th><th>authorization</th><th>ssoBearer</th><th>WQVer / AuthHeader</th><th>Status</th><th>Result</th><th>Body</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </fieldset>
+</main>
+<script>
+const $ = (id) => document.getElementById(id)
+const rows = $('rows')
+
+function val(id) { return $(id).value }
+
+async function run(endpoint, { method = 'PUT', authz, ssoBearer, body, query, label }) {
+  const base = val('base').replace(/\/$/, '')
+  const url = query ? `${base}/${endpoint}?${query}` : `${base}/${endpoint}`
+  const headers = { 'Content-Type': 'application/json; charset=utf-8' }
+  if (authz !== undefined && authz !== null && authz !== '') headers.authorization = authz
+  if (ssoBearer) headers.ssoBearer = ssoBearer
+  const init = { method, headers }
+  if (method === 'PUT' && body) init.body = JSON.stringify(body)
+  const tr = document.createElement('tr')
+  rows.prepend(tr)
+  tr.innerHTML = `<td>${label}</td><td>${endpoint}</td><td>${method}</td><td>${authz ?? '<i>(none)</i>'}</td><td>${ssoBearer || '<i>(none)</i>'}</td><td>${body ? `${body.WQVer || ''} / ${body.AuthHeader ?? ''}` : (query || '')}</td><td>…</td><td>…</td><td></td>`
+  try {
+    const res = await fetch(url, init)
+    const text = await res.text()
+    let parsed
+    try { parsed = JSON.parse(text) } catch { parsed = text }
+    const isNull = parsed === null
+    const isEmptyArr = Array.isArray(parsed) && parsed.length === 0
+    const hasData = !isNull && !isEmptyArr && parsed !== ''
+    tr.className = !res.ok ? 'err' : hasData ? 'ok' : 'null-result'
+    tr.children[6].textContent = res.status
+    tr.children[7].innerHTML = !res.ok
+      ? `<span class="tag err">HTTP ${res.status}</span>`
+      : hasData
+        ? `<span class="tag ok">data (${text.length} bytes)</span>`
+        : `<span class="tag null-tag">${isNull ? 'null' : 'empty'}</span>`
+    const pre = document.createElement('pre')
+    pre.textContent = text.length > 4000 ? text.slice(0, 4000) + '…' : text
+    const det = document.createElement('details')
+    det.innerHTML = '<summary>body</summary>'
+    det.appendChild(pre)
+    tr.children[8].appendChild(det)
+  } catch (e) {
+    tr.className = 'err'
+    tr.children[6].textContent = 'network error'
+    tr.children[7].innerHTML = `<span class="tag err">${e instanceof Error ? e.message : 'failed'}</span>`
+  }
+}
+
+const dwfBody = (authHeader, wqver) => ({ AuthHeader: authHeader, WQVer: wqver, WedGUID: val('wedguid'), CRUD: 'R' })
+
+const presets = {
+  'na-plain': async () => {
+    for (const ep of ['DwfVgngByWedGuid', 'DwfDeelByWedGuid']) {
+      await run(ep, { authz: 'na', body: dwfBody('na', val('wqver')), label: 'na, no ssoBearer' })
+    }
+  },
+  'na-sso': async () => {
+    for (const ep of ['DwfVgngByWedGuid', 'DwfDeelByWedGuid']) {
+      await run(ep, { authz: 'na', ssoBearer: 'ssoWQAndre', body: dwfBody('na', val('wqver')), label: 'na + ssoBearer' })
+    }
+  },
+  'no-authz': async () => {
+    for (const ep of ['DwfVgngByWedGuid', 'DwfDeelByWedGuid']) {
+      await run(ep, { authz: '', body: dwfBody('na', val('wqver')), label: 'no authorization header' })
+    }
+  },
+  'basic-token': async () => {
+    const t = val('token')
+    for (const ep of ['DwfVgngByWedGuid', 'DwfDeelByWedGuid']) {
+      await run(ep, { authz: `Basic ${t}`, ssoBearer: val('ssobearer'), body: dwfBody(t, val('wqver')), label: 'Basic <token>' })
+    }
+  },
+  'bearer-token': async () => {
+    const t = val('token')
+    for (const ep of ['DwfVgngByWedGuid', 'DwfDeelByWedGuid']) {
+      await run(ep, { authz: `Bearer ${t}`, ssoBearer: val('ssobearer'), body: dwfBody(t, val('wqver')), label: 'Bearer <token>' })
+    }
+  },
+  'wqver-sweep': async () => {
+    for (const w of ['sso:ddc1.1', 'ddc1.1', 'sso:wqstat2.0', 'wqstat2.0', 'wqd2.0']) {
+      await run('DwfVgngByWedGuid', { authz: 'na', ssoBearer: 'ssoWQAndre', body: dwfBody('na', w), label: `WQVer=${w}` })
+    }
+  },
+  'teamdetail': async () => {
+    await run('TeamDetailByGuid', { method: 'GET', query: `teamguid=${encodeURIComponent(val('teamguid'))}`, label: 'GET TeamDetailByGuid (per spec)' })
+    await run('TeamDetailByGuid', { method: 'PUT', authz: 'na', ssoBearer: val('ssobearer'), body: { AuthHeader: 'na', WQVer: val('wqver'), TeamGUID: val('teamguid'), CRUD: 'R' }, label: 'PUT TeamDetailByGuid' })
+    await run('CbGetListDyna', { method: 'PUT', authz: 'na', ssoBearer: val('ssobearer'), body: { AuthHeader: 'na', WQVer: val('wqver'), WedGUID: val('wedguid'), TeamGUID: val('teamguid'), CRUD: 'RTeamDetailByGuid' }, label: 'CbGetListDyna RTeamDetailByGuid (site uses this)' })
+  },
+}
+presets.all = async () => { for (const k of ['na-plain', 'na-sso', 'no-authz', 'wqver-sweep', 'teamdetail']) await presets[k]() }
+
+document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('button').forEach((x) => (x.disabled = true))
+  presets[b.dataset.preset]().finally(() => document.querySelectorAll('button').forEach((x) => (x.disabled = false)))
+}))
+$('clear').addEventListener('click', () => (rows.innerHTML = ''))
+</script>
+</body>
+</html>

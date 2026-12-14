@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dev-dist/
+.vite/
+*.tsbuildinfo
+coverage/
+
+# Env secrets
+.env
+.env.*
+!.env.example
+
+# Initial design/spec files
+/basketball-design.html
+/basketball-implementation.md
+
+# OS / logs
+.DS_Store
+*.log
+npm-debug.log*
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Playwright
+test-results/
+playwright-report/
